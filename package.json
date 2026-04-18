@@ -1,0 +1,14 @@
+{
+  "name": "safeher-project",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SafeHer final year project workspace launcher",
+  "scripts": {
+    "dev:backend": "PORT=5002 npm --prefix safeher/backend run dev",
+    "start:backend": "PORT=5002 npm --prefix safeher/backend run start",
+    "dev:frontend": "npm --prefix safeher/frontend run dev -- --host 127.0.0.1 --port 5173",
+    "build:frontend": "npm --prefix safeher/frontend run build",
+    "lint:frontend": "npm --prefix safeher/frontend run lint"
+  },
+  "license": "ISC"
+}
