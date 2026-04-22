@@ -8,6 +8,13 @@ const Contact = require("../models/Contact");
 const User = require("../models/User");
 const Location = require("../models/Location");
 const { sendEmail } = require("../config/email");
+const { logActivity } = require("../utils/activityLogger");
+
+const isEmailEnabled = () => {
+  const raw = (process.env.EMAIL_ENABLED || "").trim().toLowerCase();
+  if (!raw) return true;
+  return raw !== "false" && raw !== "0" && raw !== "no" && raw !== "off";
+};
 
 /**
  * Normalizes phone numbers before they are passed to external delivery services.
@@ -114,7 +121,7 @@ exports.activate = async (req, res, next) => {
         smsResult = await sendTwilioSMS({ to: contact.phone, body: message });
       }
 
-      if (contact.email) {
+      if (contact.email && isEmailEnabled()) {
         try {
           await sendEmail({
             to: contact.email,
@@ -143,6 +150,21 @@ exports.activate = async (req, res, next) => {
       sentCount > 0
         ? `SOS processed. Alert sent to ${sentCount}/${deliveries.length} trusted contacts.`
         : "SOS saved, but no external delivery channel succeeded. Configure Twilio and/or contact emails.";
+
+    await logActivity({
+      userId,
+      type: "sos_activated",
+      title: "SOS activated",
+      body: messageText,
+      metadata: {
+        timestamp,
+        mapsLink,
+        latitude: typeof lat === "number" ? lat : null,
+        longitude: typeof lng === "number" ? lng : null,
+        recipients: deliveries.length,
+        successfulDeliveries: sentCount,
+      },
+    }).catch(() => {});
 
     res.json({ success: true, message: messageText, timestamp, mapsLink, deliveries });
   } catch (err) {

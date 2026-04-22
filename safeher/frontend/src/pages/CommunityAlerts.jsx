@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import api from "../services/api";
-import { communityAlerts } from "../utils/mockData";
+import api, { extractCollection } from "../services/api";
 
 const levelColors = { caution: "bg-amber-100 text-amber-800", safe: "bg-emerald-100 text-emerald-800", unsafe: "bg-rose-100 text-rose-800" };
 
@@ -14,14 +13,12 @@ export default function CommunityAlerts() {
   useEffect(() => {
     let cancelled = false;
     api.get("/api/alerts/community").then(({ data }) => {
-      if (!cancelled && Array.isArray(data)) setAlerts(data);
+      if (!cancelled) setAlerts(extractCollection(data));
     }).catch(() => {
-      if (!cancelled) setAlerts(communityAlerts);
+      if (!cancelled) setError("Community alerts could not be loaded.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);
-
-  const displayList = alerts.length ? alerts : communityAlerts;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-violet-600 via-fuchsia-600 to-sky-500 text-slate-900 flex flex-col">
@@ -33,13 +30,14 @@ export default function CommunityAlerts() {
             <p className="text-white/90 text-sm mt-1">Reports from the community to help you stay aware of your surroundings.</p>
           </div>
           <div className="p-6">
+            {error && <div className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{error}</div>}
             {loading ? (
               <p className="text-slate-500 py-8">Loading alerts...</p>
-            ) : displayList.length === 0 ? (
+            ) : alerts.length === 0 ? (
               <p className="text-slate-500 py-8 text-center">No community alerts yet. Be the first to report.</p>
             ) : (
               <ul className="space-y-4">
-                {displayList.map((alert) => (
+                {alerts.map((alert) => (
                   <li key={alert.id} className="p-4 rounded-2xl border border-slate-200/70 bg-slate-50">
                     <div className="flex items-start justify-between gap-2">
                       <div>

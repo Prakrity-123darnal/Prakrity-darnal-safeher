@@ -73,7 +73,13 @@ export default function Register() {
         password: form.password,
       });
       setMessage(data.message || "Account created. Please verify your email.");
-      setTimeout(() => navigate(`/verify?email=${encodeURIComponent(form.email)}`, { replace: true }), 700);
+      setTimeout(() => {
+        if (data?.user?.verified) {
+          navigate("/login", { replace: true });
+          return;
+        }
+        navigate(`/verify?email=${encodeURIComponent(form.email)}`, { replace: true });
+      }, 700);
     } catch (err) {
       const msg = err.response?.data?.message || err.message || "Unable to connect.";
       setMessage(msg);

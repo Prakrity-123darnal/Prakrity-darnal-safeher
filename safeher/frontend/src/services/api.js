@@ -7,7 +7,7 @@ import axios from "axios";
 
 const DEFAULT_API_HOST = "127.0.0.1";
 const DEFAULT_API_PORT = "5002";
-const BASE_URL =
+export const BASE_URL =
   import.meta.env.VITE_API_URL ||
   `http://${DEFAULT_API_HOST}:${DEFAULT_API_PORT}`;
 
@@ -17,6 +17,13 @@ export const api = axios.create({
     "Content-Type": "application/json",
   },
 });
+
+// Accepts either a raw array response or the common `{ success, data }` shape.
+export const extractCollection = (payload) => {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+};
 
 // Adds the stored authentication token to outgoing requests when available.
 api.interceptors.request.use(

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import api from "../services/api";
@@ -10,10 +10,35 @@ export default function ReportHarassment() {
     description: "",
     when: "",
     anonymous: true,
+    latitude: null,
+    longitude: null,
   });
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+  const [locationStatus, setLocationStatus] = useState("Attach current map location if available");
+
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      setLocationStatus("Browser location is unavailable. You can still type the place manually.");
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        }));
+        setLocationStatus("Current map coordinates attached to your report.");
+      },
+      () => {
+        setLocationStatus("Location permission not granted. You can still type the place manually.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }, []);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -75,6 +100,7 @@ export default function ReportHarassment() {
             <label className="block">
               <span className="text-sm font-medium text-slate-700">Approximate location (optional)</span>
               <input type="text" name="location" value={form.location} onChange={handleChange} placeholder="e.g. Street name, landmark" className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3" />
+              <p className="mt-1 text-xs text-slate-500">{locationStatus}</p>
             </label>
             <label className="block">
               <span className="text-sm font-medium text-slate-700">When (optional)</span>

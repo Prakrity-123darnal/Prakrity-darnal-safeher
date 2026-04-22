@@ -5,12 +5,19 @@
  */
 const nodemailer = require("nodemailer");
 
+const isEmailEnabled = () => {
+  const raw = (process.env.EMAIL_ENABLED || "").trim().toLowerCase();
+  if (!raw) return true;
+  return raw !== "false" && raw !== "0" && raw !== "no" && raw !== "off";
+};
+
 /**
  * Creates a reusable SMTP transporter from environment variables.
  * Required variables:
  * EMAIL_HOST, EMAIL_PORT, EMAIL_USER and EMAIL_PASS.
  */
 const createTransporter = () => {
+  if (!isEmailEnabled()) return null;
   const host = process.env.EMAIL_HOST || "smtp.gmail.com";
   const port = Number(process.env.EMAIL_PORT) || 587;
   const user = process.env.EMAIL_USER;

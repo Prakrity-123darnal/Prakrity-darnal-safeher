@@ -1,24 +1,22 @@
 import React, { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import api from "../services/api";
-import { historyItems } from "../utils/mockData";
+import api, { extractCollection } from "../services/api";
 
 export default function History() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     api.get("/api/history").then(({ data }) => {
-      if (!cancelled && Array.isArray(data)) setItems(data);
+      if (!cancelled) setItems(extractCollection(data));
     }).catch(() => {
-      if (!cancelled) setItems(historyItems);
+      if (!cancelled) setError("History could not be loaded.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);
-
-  const displayList = items.length ? items : historyItems;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-violet-600 via-fuchsia-600 to-sky-500 text-slate-900 flex flex-col">
@@ -30,13 +28,14 @@ export default function History() {
             <p className="text-white/90 text-sm mt-1">Your SOS alerts, location shares, and reports.</p>
           </div>
           <div className="p-6">
+            {error && <div className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{error}</div>}
             {loading ? (
               <p className="text-slate-500 py-8">Loading history...</p>
-            ) : displayList.length === 0 ? (
+            ) : items.length === 0 ? (
               <p className="text-slate-500 py-8 text-center">No activity yet.</p>
             ) : (
               <ul className="space-y-4">
-                {displayList.map((item) => (
+                {items.map((item) => (
                   <li key={item.id} className="p-4 rounded-2xl border border-slate-200/70 bg-slate-50">
                     <p className="font-semibold text-slate-800">{item.type}</p>
                     <p className="text-sm text-slate-600 mt-1">{item.detail}</p>

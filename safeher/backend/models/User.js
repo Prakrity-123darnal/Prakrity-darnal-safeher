@@ -41,6 +41,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       select: false,
     },
+    verificationOtp: {
+      type: String,
+      select: false,
+    },
     verificationTokenExpires: {
       type: Date,
       select: false,

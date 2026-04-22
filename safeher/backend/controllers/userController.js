@@ -34,6 +34,24 @@ exports.updateProfile = async (req, res, next) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ success: false, message: "User not found." });
 
+    if (req.body.email !== undefined) {
+      const normalizedEmail = String(req.body.email).trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+        return res.status(400).json({ success: false, message: "Please enter a valid email address." });
+      }
+
+      const existingUser = await User.findOne({
+        email: normalizedEmail,
+        _id: { $ne: user._id },
+      });
+
+      if (existingUser) {
+        return res.status(400).json({ success: false, message: "Email is already in use." });
+      }
+
+      user.email = normalizedEmail;
+    }
+
     const allowed = ["name", "phone", "avatarUrl", "emergencyContactName", "emergencyContactPhone", "emergencyNotifyMethod"];
     allowed.forEach((key) => {
       if (req.body[key] !== undefined) user[key] = req.body[key];
@@ -42,7 +60,15 @@ exports.updateProfile = async (req, res, next) => {
 
     res.json({
       success: true,
-      user: { id: user._id, name: user.name, email: user.email, phone: user.phone, avatarUrl: user.avatarUrl },
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        avatarUrl: user.avatarUrl,
+        isAdmin: user.isAdmin,
+        verified: user.verified,
+      },
     });
   } catch (err) {
     next(err);

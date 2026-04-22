@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import api from "../services/api";
+import api, { extractCollection } from "../services/api";
 import { emergencyNumbers } from "../utils/mockData";
 
 export default function EmergencyServices() {
@@ -11,7 +11,7 @@ export default function EmergencyServices() {
   useEffect(() => {
     let cancelled = false;
     api.get("/api/emergency").then(({ data }) => {
-      if (!cancelled && Array.isArray(data)) setList(data);
+      if (!cancelled) setList(extractCollection(data));
     }).catch(() => {
       if (!cancelled) setList(emergencyNumbers);
     }).finally(() => { if (!cancelled) setLoading(false); });

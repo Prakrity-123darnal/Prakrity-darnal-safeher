@@ -32,7 +32,17 @@ router.post("/admin/signup", signupValidation, authController.adminSignup);
 router.post("/admin/register", signupValidation, authController.adminSignup);
 router.post("/login", loginValidation, authController.login);
 router.post("/admin/login", loginValidation, authController.adminLogin);
-router.get("/verify-email", authController.verifyEmail);
+router.post(
+  "/verify-email",
+  [
+    body("email").trim().isEmail().withMessage("Valid email is required"),
+    body("otp")
+      .trim()
+      .matches(/^\d{6}$/)
+      .withMessage("Valid 6-digit OTP is required"),
+  ],
+  authController.verifyEmail
+);
 router.post("/resend-verification", body("email").trim().isEmail().withMessage("Valid email required"), authController.resendVerification);
 router.post("/forgot-password", body("email").trim().isEmail().withMessage("Valid email required"), authController.forgotPassword);
 router.post("/reset-password", authController.resetPassword);

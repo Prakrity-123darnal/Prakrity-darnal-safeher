@@ -4,6 +4,7 @@
  * and controlled retrieval of the latest known user coordinates.
  */
 const Location = require("../models/Location");
+const { logActivity } = require("../utils/activityLogger");
 
 /**
  * Saves or updates the authenticated user's most recent location.
@@ -67,6 +68,16 @@ exports.startSharing = async (req, res, next) => {
           message: "durationMinutes must be between 1 and 1440.",
         });
     }
+
+    await logActivity({
+      userId: req.user.id,
+      type: "location_sharing_started",
+      title: "Location sharing started",
+      body: `You started sharing your location for ${durationMinutes} minute(s).`,
+      metadata: {
+        durationMinutes,
+      },
+    }).catch(() => {});
 
     res.json({
       success: true,

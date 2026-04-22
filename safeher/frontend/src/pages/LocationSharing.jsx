@@ -2,18 +2,23 @@
  * Allows the user to start location sharing and monitor the current
  * geographic position reported by the browser.
  */
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import api from "../services/api";
+import { AuthContext } from "../context/AuthContext";
+import { closeSocketConnection, ensureSocketConnection } from "../services/socket";
 import { fallbackLocation, safeZones, sortZonesByDistance, unsafeZones } from "../utils/safetyZones";
 
 export default function LocationSharing() {
+  const { user } = useContext(AuthContext);
   const [sharing, setSharing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [location, setLocation] = useState(null);
   const [duration, setDuration] = useState(30);
+  const [socketStatus, setSocketStatus] = useState("Disconnected");
+  const stopSharingAtRef = useRef(null);
   const current = location || fallbackLocation;
   const nearbySafeZones = sortZonesByDistance(current, safeZones).slice(0, 4);
   const nearbyUnsafeZones = sortZonesByDistance(current, unsafeZones).slice(0, 2);
@@ -27,31 +32,96 @@ export default function LocationSharing() {
       return;
     }
     if (sharing) {
+      const socket = ensureSocketConnection();
+      const handleConnect = () => setSocketStatus("Connected");
+      const handleDisconnect = () => setSocketStatus("Disconnected");
+
+      socket.on("connect", handleConnect);
+      socket.on("disconnect", handleDisconnect);
+      setSocketStatus(socket.connected ? "Connected" : "Connecting...");
+
       const id = navigator.geolocation.watchPosition(
-        (pos) => setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        async (pos) => {
+          const nextLocation = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          };
+          setLocation(nextLocation);
+
+          if (user?.id) {
+            socket.emit("sendLocation", {
+              userId: user.id,
+              latitude: nextLocation.lat,
+              longitude: nextLocation.lng,
+            });
+          }
+
+          // Persists the user's latest location through the REST API as well
+          // so non-socket views can still read the newest saved coordinates.
+          try {
+            await api.post("/api/location", {
+              latitude: nextLocation.lat,
+              longitude: nextLocation.lng,
+            });
+          } catch (_) {}
+        },
         () => setError("Could not get location.")
       );
-      return () => navigator.geolocation.clearWatch(id);
+
+      return () => {
+        navigator.geolocation.clearWatch(id);
+        socket.off("connect", handleConnect);
+        socket.off("disconnect", handleDisconnect);
+      };
     } else {
       setLocation(null);
+      setSocketStatus("Disconnected");
     }
   }, [sharing]);
+
+  useEffect(() => {
+    if (!sharing || !stopSharingAtRef.current) return undefined;
+
+    const msRemaining = stopSharingAtRef.current - Date.now();
+    if (msRemaining <= 0) {
+      setSharing(false);
+      return undefined;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setSharing(false);
+    }, msRemaining);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [sharing]);
+
+  useEffect(() => {
+    return () => {
+      closeSocketConnection();
+    };
+  }, []);
 
   const handleStart = async () => {
     setLoading(true);
     setError("");
     try {
       await api.post("/api/location/share", { durationMinutes: duration });
+      stopSharingAtRef.current = Date.now() + duration * 60 * 1000;
       setSharing(true);
     } catch (err) {
       setError(err.response?.data?.message || "The backend could not confirm location sharing. The interface will continue showing the device location locally.");
+      stopSharingAtRef.current = Date.now() + duration * 60 * 1000;
       setSharing(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleStop = () => setSharing(false);
+  const handleStop = () => {
+    stopSharingAtRef.current = null;
+    closeSocketConnection();
+    setSharing(false);
+  };
   const recenter = () => {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
@@ -97,6 +167,7 @@ export default function LocationSharing() {
                   ) : (
                     <p className="text-sm text-slate-500 mt-1">Getting position...</p>
                   )}
+                  <p className="text-xs text-slate-500 mt-1">Live channel: {socketStatus}</p>
                   <button
                     type="button"
                     onClick={recenter}

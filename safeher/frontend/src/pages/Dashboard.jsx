@@ -5,12 +5,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import api from "../services/api";
-import { communityAlerts } from "../utils/mockData";
+import api, { extractCollection } from "../services/api";
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const [alerts, setAlerts] = useState([]);
+  const [notificationCount, setNotificationCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isLoudAlertActive, setIsLoudAlertActive] = useState(false);
@@ -88,10 +88,20 @@ export default function Dashboard() {
 
   useEffect(() => {
     let cancelled = false;
-    api.get("/api/alerts/community").then(({ data }) => {
-      if (!cancelled && Array.isArray(data)) setAlerts(data);
+    Promise.all([
+      api.get("/api/alerts/community").then(({ data }) => extractCollection(data)),
+      api.get("/api/notifications").then(({ data }) => extractCollection(data)),
+    ]).then(([nextAlerts, notifications]) => {
+      if (!cancelled) {
+        setAlerts(nextAlerts);
+        setNotificationCount(notifications.filter((item) => item.read === false).length);
+      }
     }).catch(() => {
-      if (!cancelled) setAlerts(communityAlerts);
+      if (!cancelled) {
+        setAlerts([]);
+        setNotificationCount(0);
+        setError("Dashboard safety data could not be fully loaded.");
+      }
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
@@ -127,7 +137,7 @@ export default function Dashboard() {
     }
   };
 
-  const displayAlerts = alerts.length ? alerts : communityAlerts;
+  const displayAlerts = alerts;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-violet-600 via-fuchsia-600 to-sky-500 text-slate-900 flex flex-col">
@@ -139,7 +149,11 @@ export default function Dashboard() {
               <h1 className="text-2xl font-semibold">Hi, you&apos;re safe 💜</h1>
               <button type="button" onClick={() => navigate("/notifications")} className="relative p-2 rounded-full hover:bg-white/10 transition">
                 <span className="text-xl">🔔</span>
-                <span className="absolute top-1 right-1 h-4 w-4 rounded-full bg-amber-400 text-[10px] font-semibold text-white flex items-center justify-center">1</span>
+                {notificationCount > 0 && (
+                  <span className="absolute top-1 right-1 h-4 min-w-4 rounded-full bg-amber-400 px-1 text-[10px] font-semibold text-white flex items-center justify-center">
+                    {notificationCount > 9 ? "9+" : notificationCount}
+                  </span>
+                )}
               </button>
             </div>
             <div className="rounded-3xl bg-white/10 border border-white/30 p-6 text-center">
@@ -201,6 +215,8 @@ export default function Dashboard() {
               </div>
               {loading ? (
                 <p className="text-sm text-slate-500 py-4">Loading alerts...</p>
+              ) : displayAlerts.length === 0 ? (
+                <p className="text-sm text-slate-500 py-4">No community alerts yet.</p>
               ) : (
                 <div className="space-y-3">
                   {displayAlerts.slice(0, 3).map((alert, i) => (

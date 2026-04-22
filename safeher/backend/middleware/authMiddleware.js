@@ -51,3 +51,25 @@ exports.optionalAuth = async (req, res, next) => {
   } catch (_) {}
   next();
 };
+
+/**
+ * Requires the authenticated user to have administrator privileges.
+ * This middleware should be used after `protect`.
+ */
+exports.adminOnly = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      message: "Not authorized. Please log in.",
+    });
+  }
+
+  if (!req.user.isAdmin) {
+    return res.status(403).json({
+      success: false,
+      message: "Administrator access required.",
+    });
+  }
+
+  next();
+};

@@ -8,7 +8,8 @@
     "dev": "nodemon server.js",
     "prestart": "node scripts/patch-mongodb-connection-string-url.js",
     "start": "node server.js",
-    "postinstall": "node scripts/patch-mongodb-connection-string-url.js"
+    "postinstall": "node scripts/patch-mongodb-connection-string-url.js",
+    "seed:admin": "node scripts/seed-admin.js"
   },
   "license": "ISC",
   "dependencies": {

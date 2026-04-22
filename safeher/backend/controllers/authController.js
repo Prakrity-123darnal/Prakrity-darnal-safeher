@@ -9,6 +9,15 @@ const { validationResult } = require("express-validator");
 const User = require("../models/User");
 const { sendEmail } = require("../config/email");
 
+const isEmailEnabled = () => {
+  const raw = (process.env.EMAIL_ENABLED || "").trim().toLowerCase();
+  if (!raw) return true;
+  return raw !== "false" && raw !== "0" && raw !== "no" && raw !== "off";
+};
+
+const isUserOtpEnabled = () => isEmailEnabled();
+const isAdminOtpEnabled = () => false;
+
 /**
  * Generates a signed JSON Web Token for the supplied user identifier.
  */
@@ -24,10 +33,10 @@ const getAdminEmail = () => (process.env.ADMIN_EMAIL || "").toLowerCase();
 const DEFAULT_FRONTEND_URL = "http://127.0.0.1:5173";
 
 /**
- * Builds the frontend verification URL sent to newly registered users.
+ * Generates a one-time 6-digit verification code.
  */
-const buildVerifyUrl = (token) =>
-  `${process.env.FRONTEND_URL || DEFAULT_FRONTEND_URL}/verify?token=${token}`;
+const generateVerificationOtp = () =>
+  Math.floor(100000 + Math.random() * 900000).toString();
 
 /**
  * Produces the client-safe user payload returned in authentication responses.
@@ -56,18 +65,18 @@ const createAuthResponse = (res, user, statusCode = 200, message) => {
 };
 
 /**
- * Sends an account-verification email to the supplied user.
+ * Sends an account-verification OTP email to the supplied user.
  */
 const sendVerificationEmail = async (
   user,
   subject = "SafeHer — Verify your email",
 ) => {
-  const verifyUrl = buildVerifyUrl(user.verificationToken);
+  const otp = user.verificationOtp;
   await sendEmail({
     to: user.email,
     subject,
-    text: `Click to verify: ${verifyUrl}`,
-    html: `<p>Click to verify your email:</p><p><a href="${verifyUrl}">${verifyUrl}</a></p>`,
+    text: `Your SafeHer verification OTP is: ${otp}. It expires in 10 minutes.`,
+    html: `<p>Your SafeHer verification OTP is:</p><h2>${otp}</h2><p>It expires in 10 minutes.</p>`,
   }).catch(() => {});
 };
 
@@ -97,8 +106,11 @@ exports.signup = async (req, res, next) => {
         .json({ success: false, message: "Email already registered." });
     }
 
-    const verificationToken = crypto.randomBytes(32).toString("hex");
-    const verificationTokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
+    const otpEnabled = isUserOtpEnabled();
+    const verificationOtp = otpEnabled ? generateVerificationOtp() : undefined;
+    const verificationTokenExpires = otpEnabled
+      ? new Date(Date.now() + 10 * 60 * 1000)
+      : undefined;
 
     const adminEmail = getAdminEmail();
     if (normalizedEmail === adminEmail) {
@@ -113,18 +125,23 @@ exports.signup = async (req, res, next) => {
       email: normalizedEmail,
       phone: phone || "",
       password,
-      verificationToken,
+      verificationOtp,
       verificationTokenExpires,
       isAdmin: false,
+      verified: !otpEnabled,
     });
 
-    await sendVerificationEmail(user);
+    if (otpEnabled) {
+      await sendVerificationEmail(user);
+    }
 
     createAuthResponse(
       res,
       user,
       201,
-      "Account created. Please check your email to verify.",
+      otpEnabled
+        ? "Account created. Please check your email for OTP verification."
+        : "Account created. Email verification is disabled.",
     );
   } catch (err) {
     next(err);
@@ -166,26 +183,30 @@ exports.adminSignup = async (req, res, next) => {
         .json({ success: false, message: "Email already registered." });
     }
 
-    const verificationToken = crypto.randomBytes(32).toString("hex");
-    const verificationTokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const otpEnabled = isAdminOtpEnabled();
+    const verificationOtp = otpEnabled ? generateVerificationOtp() : undefined;
+    const verificationTokenExpires = otpEnabled
+      ? new Date(Date.now() + 10 * 60 * 1000)
+      : undefined;
 
     const user = await User.create({
       name,
       email: normalizedEmail,
       phone: phone || "",
       password,
-      verificationToken,
+      verificationOtp,
       verificationTokenExpires,
       isAdmin: true,
+      verified: true,
     });
 
-    await sendVerificationEmail(user, "SafeHer Admin — Verify your email");
+    // Admin accounts do not use OTP/email verification.
 
     createAuthResponse(
       res,
       user,
       201,
-      "Admin account created. Please verify your email.",
+      "Admin account created.",
     );
   } catch (err) {
     next(err);
@@ -289,13 +310,12 @@ exports.adminLogin = async (req, res, next) => {
       });
     }
 
+    // Admin accounts do not require OTP verification.
     if (!user.verified) {
-      return res.status(403).json({
-        success: false,
-        requiresVerification: true,
-        email: user.email,
-        message: "Please verify your admin email before logging in.",
-      });
+      user.verified = true;
+      user.verificationOtp = undefined;
+      user.verificationTokenExpires = undefined;
+      await user.save({ validateBeforeSave: false });
     }
 
     createAuthResponse(res, user);
@@ -305,33 +325,38 @@ exports.adminLogin = async (req, res, next) => {
 };
 
 /**
- * Validates the email-verification token and marks the account as verified.
+ * Validates the email-verification OTP and marks the account as verified.
  */
 exports.verifyEmail = async (req, res, next) => {
   try {
-    const { token } = req.query;
-    if (!token) {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
       return res
         .status(400)
-        .json({ success: false, message: "Verification token is required." });
+        .json({
+          success: false,
+          message: errors.array()[0]?.msg || "Validation failed",
+        });
     }
 
+    const { email, otp } = req.body;
     const user = await User.findOne({
-      verificationToken: token,
+      email: email.toLowerCase(),
+      verificationOtp: otp,
       verificationTokenExpires: { $gt: Date.now() },
-    }).select("+verificationToken +verificationTokenExpires");
+    }).select("+verificationOtp +verificationTokenExpires");
 
     if (!user) {
       return res
         .status(400)
         .json({
           success: false,
-          message: "Invalid or expired verification token.",
+          message: "Invalid or expired OTP.",
         });
     }
 
     user.verified = true;
-    user.verificationToken = undefined;
+    user.verificationOtp = undefined;
     user.verificationTokenExpires = undefined;
     await user.save({ validateBeforeSave: false });
 
@@ -342,10 +367,16 @@ exports.verifyEmail = async (req, res, next) => {
 };
 
 /**
- * Regenerates and resends an email-verification token for an unverified user.
+ * Regenerates and resends an email-verification OTP for an unverified user.
  */
 exports.resendVerification = async (req, res, next) => {
   try {
+    if (!isUserOtpEnabled()) {
+      return res.json({
+        success: true,
+        message: "Email sending is disabled.",
+      });
+    }
     const { email } = req.body;
     if (!email) {
       return res
@@ -354,12 +385,19 @@ exports.resendVerification = async (req, res, next) => {
     }
 
     const user = await User.findOne({ email: email.toLowerCase() }).select(
-      "+verificationToken +verificationTokenExpires",
+      "+verificationOtp +verificationTokenExpires",
     );
     if (!user) {
       return res
         .status(404)
         .json({ success: false, message: "No account found with that email." });
+    }
+
+    if (user.isAdmin) {
+      return res.status(400).json({
+        success: false,
+        message: "Admin accounts do not use OTP verification.",
+      });
     }
 
     if (user.verified) {
@@ -368,8 +406,8 @@ exports.resendVerification = async (req, res, next) => {
         .json({ success: false, message: "This email is already verified." });
     }
 
-    user.verificationToken = crypto.randomBytes(32).toString("hex");
-    user.verificationTokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    user.verificationOtp = generateVerificationOtp();
+    user.verificationTokenExpires = new Date(Date.now() + 10 * 60 * 1000);
     await user.save({ validateBeforeSave: false });
 
     await sendVerificationEmail(
@@ -381,7 +419,7 @@ exports.resendVerification = async (req, res, next) => {
 
     res.json({
       success: true,
-      message: "Verification email sent. Please check your inbox.",
+      message: "Verification OTP sent. Please check your inbox.",
     });
   } catch (err) {
     next(err);
@@ -393,6 +431,12 @@ exports.resendVerification = async (req, res, next) => {
  */
 exports.forgotPassword = async (req, res, next) => {
   try {
+    if (!isEmailEnabled()) {
+      return res.json({
+        success: true,
+        message: "Email sending is disabled.",
+      });
+    }
     const { email } = req.body;
     const user = await User.findOne({ email: email?.toLowerCase() }).select(
       "+resetPasswordToken +resetPasswordExpires",

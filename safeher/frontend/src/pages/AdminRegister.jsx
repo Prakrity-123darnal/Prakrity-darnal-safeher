@@ -44,7 +44,13 @@ export default function AdminRegister() {
         password: form.password,
       });
       setMessage(data.message || "Admin account created. Please verify your email.");
-      setTimeout(() => navigate(`/verify?email=${encodeURIComponent(form.email)}&admin=true`, { replace: true }), 700);
+      setTimeout(() => {
+        if (data?.user?.verified) {
+          navigate("/admin/login", { replace: true });
+          return;
+        }
+        navigate(`/verify?email=${encodeURIComponent(form.email)}&admin=true`, { replace: true });
+      }, 700);
     } catch (error) {
       setMessage(error?.response?.data?.message || error.message || "Unable to connect to the server.");
     } finally {

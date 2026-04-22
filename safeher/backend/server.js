@@ -7,12 +7,20 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const http = require("http");
+const dns = require("dns");
 const { Server } = require("socket.io");
 const connectDB = require("./config/db");
 const { errorHandler } = require("./middleware/errorMiddleware");
 const Location = require("./models/Location");
 
 dotenv.config();
+
+// Some Windows/network setups refuse SRV lookups via the default resolver.
+// Atlas uses SRV records, so force reliable public DNS unless overridden.
+if (!process.env.DNS_SERVERS) {
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+}
+
 connectDB();
 
 const app = express();
@@ -61,6 +69,7 @@ app.use("/api/history", require("./routes/historyRoutes"));
 app.use("/api/emergency", require("./routes/emergencyRoutes"));
 app.use("/api/sos", require("./routes/sosRoutes"));
 app.use("/api/map", require("./routes/mapRoutes"));
+app.use("/api/admin", require("./routes/adminRoutes"));
 
 // Fallback handler for undefined routes.
 app.use((req, res) => {

@@ -56,7 +56,7 @@ const fileToDataUrl = (file) =>
   });
 
 export default function Profile() {
-  const { user, logout } = useContext(AuthContext);
+  const { user, updateUser, logout } = useContext(AuthContext);
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("profile");
   const [state, setState] = useState(initialState);
@@ -170,7 +170,7 @@ export default function Profile() {
     setSuccess("");
     try {
       const firstContact = state.contacts.find((c) => c.name || c.phone) || { name: "", phone: "" };
-      await api.put("/api/users/profile", {
+      const { data } = await api.put("/api/users/profile", {
         name: state.personal.name,
         email: state.personal.email,
         phone: state.personal.phone,
@@ -178,6 +178,20 @@ export default function Profile() {
         emergencyContactName: firstContact.name || "",
         emergencyContactPhone: firstContact.phone || "",
       });
+
+      if (data?.user) {
+        updateUser(data.user);
+        setState((prev) => ({
+          ...prev,
+          personal: {
+            ...prev.personal,
+            name: data.user.name ?? prev.personal.name,
+            email: data.user.email ?? prev.personal.email,
+            phone: data.user.phone ?? prev.personal.phone,
+            avatarUrl: data.user.avatarUrl ?? prev.personal.avatarUrl,
+          },
+        }));
+      }
 
       localStorage.setItem(
         STORAGE_KEY,

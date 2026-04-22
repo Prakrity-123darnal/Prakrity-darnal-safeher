@@ -50,12 +50,22 @@ export function AuthProvider({ children }) {
     localStorage.removeItem(USER_KEY);
   };
 
+  /**
+   * Updates the stored user payload without replacing the active token.
+   */
+  const updateUser = (nextUser) => {
+    setUser(nextUser ?? null);
+    if (nextUser) localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+    else localStorage.removeItem(USER_KEY);
+  };
+
   const value = useMemo(
     () => ({
       user,
       token,
       isAuthenticated: Boolean(user && token),
       login,
+      updateUser,
       logout,
     }),
     [user, token]
